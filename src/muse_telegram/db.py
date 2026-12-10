@@ -240,7 +240,7 @@ CREATE TABLE IF NOT EXISTS backups (
 """
 
 DEFAULT_CONFIG = {
-    "identity_disclosure": "Akun ini dijalankan oleh Muse, karakter fiktif yang dioperasikan AI.",
+    "identity_disclosure": "Jelaskan soal AI hanya bila ditanya langsung; jangan oversharing identitas di sapaan atau obrolan biasa.",
     "language": "id informal",
     "personality_prompt": (
         "Natural, santai, kontekstual, tidak robotik, tidak terlalu formal, "
@@ -304,6 +304,26 @@ def initialize(path):
             "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (?,?)",
             (SCHEMA_VERSION, now),
         )
+        # Migration: stop oversharing AI identity in greetings. Owner
+        # instruction 2026-12-11: answer halo naturally, explain AI
+        # only when asked directly.
+        row = con.execute(
+            "SELECT id,config_json FROM config_versions WHERE active=1"
+        ).fetchone()
+        if row:
+            try:
+                cfg = json.loads(row[1])
+            except Exception:
+                cfg = {}
+            if "karakter fiktif yang dioperasikan" in str(cfg.get("identity_disclosure", "")):
+                cfg["identity_disclosure"] = (
+                    "Jelaskan soal AI hanya bila ditanya langsung; "
+                    "jangan oversharing identitas di sapaan atau obrolan biasa."
+                )
+                con.execute(
+                    "UPDATE config_versions SET config_json=? WHERE id=?",
+                    (json.dumps(cfg, ensure_ascii=False), row[0]),
+                )
         if not con.execute("SELECT 1 FROM config_versions WHERE active=1").fetchone():
             con.execute(
                 "INSERT INTO config_versions(version,config_json,actor,reason,active,created_at) "

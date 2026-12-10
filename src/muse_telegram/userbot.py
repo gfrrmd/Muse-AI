@@ -17,6 +17,7 @@ import fcntl
 import asyncio
 import json
 import os
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -25,6 +26,15 @@ from pathlib import Path
 from .core import MuseStore
 from .setup_service import SetupService
 from .telegram_auth import TelegramAuthManager
+
+
+# Group wake words: being called by name feels alive even without a
+# formal @mention. Matches muse, musee, museee, museparker, parker.
+WAKE_WORD_RE = re.compile(r"\b(?:muse+e*|museparker|parker)\b", re.IGNORECASE)
+
+
+def _wake_word(text):
+    return bool(text and WAKE_WORD_RE.search(str(text)))
 
 
 class UserbotDaemon:
@@ -210,7 +220,11 @@ class UserbotDaemon:
         if early_peer_id is not None:
             await self._stop_typing(early_peer_id)
             if (is_private and self._is_allowed_private(sender_id)) or (
-                is_group and bool(getattr(message, "mentioned", False))
+                is_group
+                and (
+                    bool(getattr(message, "mentioned", False))
+                    or _wake_word(getattr(message, "message", ""))
+                )
             ):
                 marked_read = await self._mark_read(message, early_peer_id)
         sender = None
@@ -241,7 +255,8 @@ class UserbotDaemon:
                     )
                 except Exception:
                     is_reply_to_me = False
-            if not mentioned and not is_reply_to_me:
+            wake = _wake_word(getattr(message, "message", ""))
+            if not mentioned and not is_reply_to_me and not wake:
                 return {"ok": True, "ignored": "group_not_mentioned"}
             peer_id = int(chat_id)
             peer_type = "group"

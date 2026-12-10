@@ -1,0 +1,12 @@
+.git
+.venv
+__pycache__
+*.pyc
+data/
+logs/
+tests/
+systemd/
+*.zip
+*.session
+telegram_credentials.json
+.env

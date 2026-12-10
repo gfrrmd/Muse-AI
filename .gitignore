@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+data/
+logs/
+*.session
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+.env
+
+telegram_credentials.json
+*.zip

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "muse-telegram"
+version = "0.1.0"
+description = "Foundation for Muse episodic Telegram agent; no Telegram login in phase 1"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+telegram = ["telethon>=1.36,<2", "python-socks[asyncio]>=2.4", "aiogram>=3,<4"]
+
+[project.scripts]
+muse-telegram = "muse_telegram.cli:main"
+muse-setup-bot = "muse_telegram.setup_bot:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

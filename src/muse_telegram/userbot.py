@@ -774,6 +774,13 @@ class UserbotDaemon:
             while not self._stopping:
                 try:
                     await self.connect_with_retry()
+                    # Refresh the known group/channel list on every
+                    # (re)connect so the brain can always resolve
+                    # "kirim ke grup X" without an owner-triggered scan.
+                    try:
+                        self.store.request_dialog_scan(actor="daemon_startup")
+                    except Exception:
+                        pass
 
                     @self.client.on(events.NewMessage(incoming=True))
                     async def _on_message(event):

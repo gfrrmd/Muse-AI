@@ -1560,6 +1560,85 @@ class MuseStore:
         finally:
             con.close()
 
+    # --- Live admin (bridge) -------------------------------------------
+    # Lets the brain update config/personality/instructions directly in
+    # the Railway volume DB, so behaviour changes need no code push.
+    def admin_state(self):
+        return {
+            "ok": True,
+            "config": self.active_config(),
+            "character": self.character(),
+            "enabled_groups": sorted(self.enabled_group_ids()),
+            "allowlist": sorted(self.userbot_allowlist()),
+            "status": self.status(),
+        }
+
+    def update_config(self, patch, actor="brain", reason="live admin update"):
+        if not isinstance(patch, dict) or not patch:
+            raise ValidationError("config_patch_empty")
+        con = self._connect()
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            row = con.execute(
+                "SELECT version,config_json FROM config_versions "
+                "WHERE active=1 ORDER BY version DESC LIMIT 1"
+            ).fetchone()
+            cfg = _json_loads(row["config_json"], {}) if row else {}
+            version = (row["version"] + 1) if row else 1
+            for key, value in patch.items():
+                if isinstance(value, dict) and isinstance(cfg.get(key), dict):
+                    merged = dict(cfg[key]); merged.update(value); cfg[key] = merged
+                else:
+                    cfg[key] = value
+            con.execute("UPDATE config_versions SET active=0 WHERE active=1")
+            con.execute(
+                "INSERT INTO config_versions(version,config_json,actor,reason,active,created_at) "
+                "VALUES (?,?,?,?,1,?)",
+                (version, json.dumps(cfg, ensure_ascii=False), actor, reason, _now()),
+            )
+            self._audit(con, actor, "config_update", ",".join(sorted(patch)))
+            con.commit()
+            return {"ok": True, "version": version, "config": cfg}
+        finally:
+            con.close()
+
+    def update_character(self, patch, actor="brain"):
+        if not isinstance(patch, dict) or not patch:
+            raise ValidationError("character_patch_empty")
+        con = self._connect()
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            for key, value in patch.items():
+                con.execute(
+                    "INSERT INTO character_attributes(key,value_json,updated_at) VALUES (?,?,?) "
+                    "ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, "
+                    "updated_at=excluded.updated_at",
+                    (str(key), json.dumps(value, ensure_ascii=False), _now()),
+                )
+            self._audit(con, actor, "character_update", ",".join(sorted(patch)))
+            con.commit()
+            return {"ok": True, "character": self.character()}
+        finally:
+            con.close()
+
+    def add_instruction_quiet(self, instruction, actor="brain"):
+        instruction = str(instruction).strip()
+        if not instruction:
+            raise ValidationError("owner_instruction_empty")
+        con = self._connect()
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute(
+                "INSERT INTO behavioral_memory(pattern,evidence,confidence,created_at,updated_at) "
+                "VALUES('owner_instruction',?,1.0,?,?)",
+                (instruction[:2000], _now(), _now()),
+            )
+            self._audit(con, actor, "owner_instruction", instruction[:120])
+            con.commit()
+            return {"ok": True, "instruction": instruction}
+        finally:
+            con.close()
+
     def status(self):
         con = self._connect()
         try:

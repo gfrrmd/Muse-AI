@@ -193,6 +193,8 @@ def make_handler(bridge):
                                             "data_ready": bridge.data_ready()})
                 if not self._authorized():
                     return self._send(401, {"ok": False, "error": "unauthorized"})
+                if parsed.path == "/admin/state":
+                    return self._send(200, bridge.store.admin_state())
                 if parsed.path == "/queue":
                     return self._send(200, bridge.queue())
                 if parsed.path == "/dialog-scan":
@@ -238,6 +240,24 @@ def make_handler(bridge):
                     payload = self._json_body()
                     return self._send(200, bridge.store.request_history(
                         payload.get("peer_id"), payload.get("limit", 50)))
+                if parsed.path == "/admin/config":
+                    payload = self._json_body()
+                    return self._send(200, bridge.store.update_config(
+                        payload.get("patch", payload),
+                        reason=str(payload.get("reason", "live admin update"))))
+                if parsed.path == "/admin/character":
+                    payload = self._json_body()
+                    return self._send(200, bridge.store.update_character(
+                        payload.get("patch", payload)))
+                if parsed.path == "/admin/instruction":
+                    payload = self._json_body()
+                    return self._send(200, bridge.store.add_instruction_quiet(
+                        payload.get("text", "")))
+                if parsed.path == "/admin/group":
+                    payload = self._json_body()
+                    return self._send(200, bridge.store.set_group_enabled(
+                        int(payload["peer_id"]), bool(payload.get("enabled", True)),
+                        str(payload.get("mode", "mention_only"))))
                 if parsed.path == "/notify-owner":
                     payload = self._json_body()
                     return self._send(200, bridge.store.notify_owner(payload.get("text", "")))

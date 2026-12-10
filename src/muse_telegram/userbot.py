@@ -474,6 +474,48 @@ class UserbotDaemon:
             self.store.fail_dialog_scan(f"{type(exc).__name__}: {exc}")
             return {"ok": False, "error": type(exc).__name__}
 
+    async def fetch_history_once(self):
+        """Run an owner-requested recent-history fetch, if one is pending."""
+        req = self.store.history()
+        if req.get("status") != "pending":
+            return {"ok": True, "skipped": req.get("status")}
+        peer_id = req.get("peer_id")
+        limit = max(1, min(int(req.get("limit") or 50), 100))
+        try:
+            messages = []
+            async for message in self.client.iter_messages(peer_id, limit=limit):
+                sender_name = sender_username = None
+                try:
+                    sender = await message.get_sender()
+                except Exception:
+                    sender = None
+                if sender is not None:
+                    sender_username = getattr(sender, "username", None)
+                    sender_name = " ".join(
+                        part for part in (
+                            getattr(sender, "first_name", None),
+                            getattr(sender, "last_name", None),
+                            getattr(sender, "title", None),
+                        ) if part
+                    ) or None
+                date = getattr(message, "date", None)
+                messages.append({
+                    "telegram_message_id": int(message.id),
+                    "sender_id": getattr(message, "sender_id", None),
+                    "sender_name": sender_name,
+                    "sender_username": sender_username,
+                    "text": getattr(message, "text", None) or getattr(message, "message", None) or "",
+                    "out": bool(getattr(message, "out", False)),
+                    "reply_to_message_id": getattr(message, "reply_to_msg_id", None),
+                    "date": date.isoformat() if date is not None else None,
+                })
+            messages.reverse()  # oldest first, natural reading order
+            result = self.store.complete_history(messages)
+            return {"ok": True, "count": len(messages), "history": result}
+        except Exception as exc:
+            self.store.fail_history(f"{type(exc).__name__}: {exc}")
+            return {"ok": False, "error": type(exc).__name__}
+
     async def reconcile_missed_once(self, limit_per_chat=50, max_age_hours=24):
         """Scan recent history for missed private/group mention/reply jobs.
 
@@ -822,6 +864,7 @@ class UserbotDaemon:
                             last_reconcile = now
                         try:
                             await self.scan_dialogs_once()
+                            await self.fetch_history_once()
                             await self.execute_outbox_once()
                         except (ConnectionError, TimeoutError, OSError):
                             raise

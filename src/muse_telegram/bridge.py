@@ -197,6 +197,8 @@ def make_handler(bridge):
                     return self._send(200, bridge.queue())
                 if parsed.path == "/dialog-scan":
                     return self._send(200, bridge.store.dialog_scan())
+                if parsed.path == "/history":
+                    return self._send(200, bridge.store.history())
                 if parsed.path == "/episode/context":
                     query = parse_qs(parsed.query)
                     token = (query.get("token") or [""])[0]
@@ -232,6 +234,10 @@ def make_handler(bridge):
                 if parsed.path == "/dialog-scan/request":
                     self._body(MAX_JSON_BYTES)
                     return self._send(200, bridge.store.request_dialog_scan())
+                if parsed.path == "/history/request":
+                    payload = self._json_body()
+                    return self._send(200, bridge.store.request_history(
+                        payload.get("peer_id"), payload.get("limit", 50)))
                 if parsed.path == "/notify-owner":
                     payload = self._json_body()
                     return self._send(200, bridge.store.notify_owner(payload.get("text", "")))

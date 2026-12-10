@@ -84,6 +84,13 @@ class BridgeTest(unittest.TestCase):
         status, scan = self.call("GET", "/dialog-scan")
         self.assertEqual((status, scan["status"]), (200, "pending"))
 
+    def test_history_request_roundtrip(self):
+        status, hist = self.call("GET", "/history")
+        self.assertEqual((status, hist["status"]), (200, "never"))
+        # Unknown/private peer is rejected.
+        status, hist = self.call("POST", "/history/request", {"peer_id": 1935020089})
+        self.assertEqual(status, 400)
+
     def test_upload_file(self):
         status, result = self.call("POST", "/upload-file", b"isi file", raw=True,
                                    headers={"X-Filename": "../hasil.txt"})

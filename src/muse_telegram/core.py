@@ -501,7 +501,13 @@ class MuseStore:
                         and self._journal_channel_enabled(con, peer_id)
                     )
                 )
-                and not action.get("reply_to_message_id")
+                # Owner may direct a reply to a specific group message
+                # (reply_to_message_id is type-checked below); channel
+                # posts never carry a reply target.
+                and (
+                    peer["peer_type"] == "group"
+                    or not action.get("reply_to_message_id")
+                )
             ):
                 raise ValidationError("action_peer_mismatch")
             owner_directed_group = peer["peer_type"] == "group"
@@ -1041,6 +1047,74 @@ class MuseStore:
                 "counts": {},
                 "dialogs": [],
             },
+            "telegram_userbot",
+        )
+
+    # --- Recent history fetch (daemon-executed, owner-requested) ---
+    # Same pattern as dialog scan: the brain drops a request, the daemon
+    # holding the Telethon session reads recent messages of a known
+    # group/channel and stores them back, so the owner can say e.g.
+    # "reply orang yang bilang X di grup" and Muse can find that message.
+    def _set_history(self, value, actor):
+        con = self._connect()
+        try:
+            con.execute(
+                "INSERT INTO system_state(key,value_json,updated_at,updated_by) "
+                "VALUES ('history_fetch',?,?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, "
+                "updated_at=excluded.updated_at, updated_by=excluded.updated_by",
+                (json.dumps(value, ensure_ascii=False), _now(), actor),
+            )
+            con.commit()
+        finally:
+            con.close()
+        return value
+
+    def request_history(self, peer_id, limit=50, actor="owner"):
+        peer_id = int(peer_id)
+        limit = max(1, min(int(limit or 50), 100))
+        con = self._connect()
+        try:
+            peer = con.execute(
+                "SELECT peer_type FROM peers WHERE peer_id=?", (peer_id,)
+            ).fetchone()
+        finally:
+            con.close()
+        if not peer or peer["peer_type"] not in ("group", "channel"):
+            raise ValidationError("history_peer_must_be_known_group_or_channel")
+        return self._set_history(
+            {"status": "pending", "requested_at": _now(), "peer_id": peer_id,
+             "limit": limit, "messages": []},
+            actor,
+        )
+
+    def history(self):
+        con = self._connect()
+        try:
+            row = con.execute(
+                "SELECT value_json FROM system_state WHERE key='history_fetch'"
+            ).fetchone()
+            if not row:
+                return {"status": "never"}
+            return _json_loads(row["value_json"], {"status": "never"})
+        finally:
+            con.close()
+
+    def complete_history(self, messages):
+        previous = self.history()
+        return self._set_history(
+            {"status": "done", "requested_at": previous.get("requested_at"),
+             "completed_at": _now(), "peer_id": previous.get("peer_id"),
+             "limit": previous.get("limit"), "messages": messages},
+            "telegram_userbot",
+        )
+
+    def fail_history(self, error):
+        previous = self.history()
+        return self._set_history(
+            {"status": "error", "requested_at": previous.get("requested_at"),
+             "completed_at": _now(), "peer_id": previous.get("peer_id"),
+             "error": redact(str(error))[:500], "messages": []},
             "telegram_userbot",
         )
 

@@ -194,7 +194,8 @@ class FoundationTests(unittest.TestCase):
             {
                 "job_id": job_id,
                 "actions": [
-                    {"type": "send_message", "peer_id": -100123, "text": "halo grup"},
+                    {"type": "send_message", "peer_id": -100123, "text": "halo grup",
+                     "reply_to_message_id": 55},
                     {"type": "send_message", "peer_id": 1001, "text": "sudah"},
                 ],
             },

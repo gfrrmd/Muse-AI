@@ -36,6 +36,16 @@ class FakeClient:
     async def get_messages(self, peer_id, limit=30):
         return getattr(self, "history", [])
 
+    async def iter_messages(self, peer_id, limit=50):
+        async def get_sender():
+            return SimpleNamespace(username="si_bawel", first_name="Si", last_name="Bawel", title=None)
+        msgs=[
+            SimpleNamespace(id=55, sender_id=222, text="muse bawel bgt", message="muse bawel bgt", out=False, reply_to_msg_id=None, date=None, get_sender=get_sender),
+            SimpleNamespace(id=54, sender_id=999, text="kok ga ada uke imut", message="kok ga ada uke imut", out=True, reply_to_msg_id=None, date=None, get_sender=get_sender),
+        ]
+        for m in msgs[:limit]:
+            yield m
+
     async def iter_dialogs(self):
         dialogs = [
             SimpleNamespace(
@@ -310,6 +320,18 @@ class UserbotDaemonTests(unittest.TestCase):
         self.assertFalse(self.daemon.store.group_enabled(-100123))
         # No pending request -> no rescan.
         again = asyncio.run(self.daemon.scan_dialogs_once())
+        self.assertEqual(again["skipped"], "done")
+
+    def test_history_fetch_returns_recent_group_messages(self):
+        self.daemon.store.upsert_peer(-100123, "group", display_name="Grup Tes")
+        self.daemon.store.request_history(-100123, 50)
+        result = asyncio.run(self.daemon.fetch_history_once())
+        self.assertTrue(result["ok"])
+        hist = self.daemon.store.history()
+        self.assertEqual(hist["status"], "done")
+        self.assertEqual([m["telegram_message_id"] for m in hist["messages"]], [54, 55])
+        self.assertEqual(hist["messages"][1]["sender_username"], "si_bawel")
+        again = asyncio.run(self.daemon.fetch_history_once())
         self.assertEqual(again["skipped"], "done")
 
     def test_emergency_stop_blocks_outbox(self):

@@ -76,6 +76,14 @@ class BridgeTest(unittest.TestCase):
         _, queue = self.call("GET", "/queue")
         self.assertEqual(queue["pending"], 0)
 
+    def test_dialog_scan_request_roundtrip(self):
+        status, scan = self.call("GET", "/dialog-scan")
+        self.assertEqual((status, scan["status"]), (200, "never"))
+        status, scan = self.call("POST", "/dialog-scan/request", {})
+        self.assertEqual((status, scan["status"]), (200, "pending"))
+        status, scan = self.call("GET", "/dialog-scan")
+        self.assertEqual((status, scan["status"]), (200, "pending"))
+
     def test_upload_file(self):
         status, result = self.call("POST", "/upload-file", b"isi file", raw=True,
                                    headers={"X-Filename": "../hasil.txt"})

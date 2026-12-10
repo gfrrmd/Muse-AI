@@ -195,6 +195,8 @@ def make_handler(bridge):
                     return self._send(401, {"ok": False, "error": "unauthorized"})
                 if parsed.path == "/queue":
                     return self._send(200, bridge.queue())
+                if parsed.path == "/dialog-scan":
+                    return self._send(200, bridge.store.dialog_scan())
                 if parsed.path == "/episode/context":
                     query = parse_qs(parsed.query)
                     token = (query.get("token") or [""])[0]
@@ -227,6 +229,9 @@ def make_handler(bridge):
                         str(payload.get("reason", "bridge_fail")),
                         retry=bool(payload.get("retry", True)),
                     ))
+                if parsed.path == "/dialog-scan/request":
+                    self._body(MAX_JSON_BYTES)
+                    return self._send(200, bridge.store.request_dialog_scan())
                 if parsed.path == "/notify-owner":
                     payload = self._json_body()
                     return self._send(200, bridge.store.notify_owner(payload.get("text", "")))

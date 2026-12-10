@@ -161,7 +161,7 @@ class FoundationTests(unittest.TestCase):
             con.close()
         self.assertEqual(json.loads(payload)["reply_to_message_id"], 42)
 
-    def test_owner_can_direct_message_to_enabled_group_only(self):
+    def test_owner_can_direct_message_to_joined_group(self):
         con = sqlite3.connect(self.db)
         try:
             con.execute(
@@ -174,19 +174,16 @@ class FoundationTests(unittest.TestCase):
             con.close()
         self.store.upsert_peer(-100123, "group", display_name="Grup")
         job_id, token = self.claim_one(text="kirim ke grup")
-        # Disabled group is still rejected even for the owner.
-        with self.assertRaises(ValidationError):
-            self.store.commit_decision(
-                token,
-                {
-                    "job_id": job_id,
-                    "actions": [
-                        {"type": "send_message", "peer_id": -100123, "text": "halo"}
-                    ],
-                },
-            )
+        # Owner context lists joined groups even before auto-reply is
+        # enabled, and an explicit owner post does not need the allowlist.
+        context = self.store.context_for_job(token, job_id)
+        self.assertEqual(context["enabled_groups"], [])
+        self.assertEqual(
+            context["known_groups"],
+            [{"peer_id": -100123, "username": None, "display_name": "Grup",
+              "enabled": 0, "emergency_mute": 0}],
+        )
         self.store.set_group_enabled(-100123, True)
-        # Owner context resolves group names to peer_ids.
         context = self.store.context_for_job(token, job_id)
         self.assertEqual(
             context["enabled_groups"],

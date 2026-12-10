@@ -422,6 +422,11 @@ class UserbotDaemon:
         return bool(succeeded)
 
     def _start_typing(self, peer_id):
+        # Typing indicator removed at owner request (2026-12-11): it
+        # made the account look online/typing for a long time. Config
+        # key "typing_enabled" can re-enable it live via bridge admin.
+        if not self.store.active_config().get("typing_enabled", False):
+            return
         """Show 'typing' while Muse composes, one task per peer."""
         if self.client is None or not hasattr(self.client, "action"):
             return None

@@ -118,6 +118,9 @@ class UserbotDaemonTests(unittest.TestCase):
         self.client = FakeClient()
         self.daemon = UserbotDaemon(self.db, data_dir=Path(self.tmp.name), client=self.client)
         self.daemon.me = SimpleNamespace(id=999, username="museparker")
+        # Typing indicator is off by default (owner request); enable it
+        # here so the typing mechanics stay covered.
+        self.daemon.store.update_config({"typing_enabled": True})
 
     def tearDown(self):
         self.tmp.cleanup()

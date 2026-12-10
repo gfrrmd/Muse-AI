@@ -1563,6 +1563,10 @@ class MuseStore:
     # --- Live admin (bridge) -------------------------------------------
     # Lets the brain update config/personality/instructions directly in
     # the Railway volume DB, so behaviour changes need no code push.
+    def group_wake_words(self):
+        words = self.active_config().get("group_wake_words") or []
+        return [str(w) for w in words] if isinstance(words, list) else []
+
     def admin_state(self):
         return {
             "ok": True,

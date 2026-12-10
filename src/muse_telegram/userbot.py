@@ -28,13 +28,15 @@ from .setup_service import SetupService
 from .telegram_auth import TelegramAuthManager
 
 
-# Group wake words: being called by name feels alive even without a
-# formal @mention. Matches muse, musee, museee, museparker, parker, ai.
-WAKE_WORD_RE = re.compile(r"\b(?:muse+e*|museparker|parker|ai)\b", re.IGNORECASE)
-
-
-def _wake_word(text):
-    return bool(text and WAKE_WORD_RE.search(str(text)))
+# Group wake words are config-driven (config key "group_wake_words",
+# list of words) so they can be toggled live via the bridge admin API
+# without a code push. Default empty: groups wake only on mention or
+# reply, so the account does not look online all the time.
+def _wake_word(text, words=()):
+    if not text or not words:
+        return False
+    pattern = r"\b(?:" + "|".join(re.escape(str(w)) for w in words if str(w).strip()) + r")\b"
+    return bool(re.search(pattern, str(text), re.IGNORECASE))
 
 
 class UserbotDaemon:
@@ -223,7 +225,7 @@ class UserbotDaemon:
                 is_group
                 and (
                     bool(getattr(message, "mentioned", False))
-                    or _wake_word(getattr(message, "message", ""))
+                    or _wake_word(getattr(message, "message", ""), self.store.group_wake_words())
                 )
             ):
                 marked_read = await self._mark_read(message, early_peer_id)
@@ -255,7 +257,7 @@ class UserbotDaemon:
                     )
                 except Exception:
                     is_reply_to_me = False
-            wake = _wake_word(getattr(message, "message", ""))
+            wake = _wake_word(getattr(message, "message", ""), self.store.group_wake_words())
             if not mentioned and not is_reply_to_me and not wake:
                 # Record silently so a later trigger has real context of
                 # what the group was talking about; no job, no reply.

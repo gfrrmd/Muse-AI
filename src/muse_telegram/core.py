@@ -364,7 +364,7 @@ class MuseStore:
                     FROM conversation_messages WHERE peer_id=?
                     ORDER BY created_at DESC, id DESC LIMIT ?
                     """,
-                    (peer_id, int(history_limit)),
+                    (peer_id, int(history_limit) if peer and peer["peer_type"]=="group" else 10),
                 )
             ]
             history.reverse()
@@ -374,7 +374,7 @@ class MuseStore:
                     """
                     SELECT summary,importance,source_message_id,verified,created_at
                     FROM episodic_memory WHERE peer_id=?
-                    ORDER BY importance DESC, created_at DESC LIMIT 10
+                    ORDER BY importance DESC, created_at DESC LIMIT 5
                     """,
                     (peer_id,),
                 )
@@ -384,7 +384,7 @@ class MuseStore:
                 for row in con.execute(
                     """
                     SELECT pattern,confidence FROM behavioral_memory
-                    WHERE active=1 ORDER BY confidence DESC, updated_at DESC LIMIT 10
+                    WHERE active=1 ORDER BY confidence DESC, updated_at DESC LIMIT 5
                     """
                 )
             ]
@@ -394,7 +394,7 @@ class MuseStore:
                     """
                     SELECT evidence FROM behavioral_memory
                     WHERE active=1 AND pattern='owner_instruction'
-                    ORDER BY updated_at DESC, id DESC LIMIT 20
+                    ORDER BY updated_at DESC, id DESC LIMIT 8
                     """
                 )
             ]

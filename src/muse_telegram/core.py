@@ -236,6 +236,26 @@ class MuseStore:
         finally:
             con.close()
 
+    def observe_message(self, peer_id, peer_type, telegram_message_id,
+                        sender_id=None, text="", reply_to_message_id=None):
+        """Record a message for context only; never creates a job."""
+        self.upsert_peer(peer_id, peer_type)
+        con = self._connect()
+        try:
+            con.execute(
+                """
+                INSERT OR IGNORE INTO conversation_messages
+                (peer_id,telegram_message_id,direction,sender_id,text,media_type,reply_to_message_id,created_at)
+                VALUES (?,?, 'in', ?,?,NULL,?,?)
+                """,
+                (int(peer_id), int(telegram_message_id), sender_id,
+                 text or "", reply_to_message_id, _now()),
+            )
+            con.commit()
+            return {"ok": True, "observed": True}
+        finally:
+            con.close()
+
     def begin_episode(self, limit=5, lock_ttl_seconds=600, max_per_peer=3):
         """Claim a bounded batch under the single-episode lock."""
         con = self._connect()
@@ -323,7 +343,7 @@ class MuseStore:
         finally:
             con.close()
 
-    def context_for_job(self, episode_token, job_id, history_limit=20):
+    def context_for_job(self, episode_token, job_id, history_limit=30):
         """Build a bounded, peer-isolated context bundle for one claimed job."""
         con = self._connect()
         try:

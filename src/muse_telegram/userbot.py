@@ -29,8 +29,8 @@ from .telegram_auth import TelegramAuthManager
 
 
 # Group wake words: being called by name feels alive even without a
-# formal @mention. Matches muse, musee, museee, museparker, parker.
-WAKE_WORD_RE = re.compile(r"\b(?:muse+e*|museparker|parker)\b", re.IGNORECASE)
+# formal @mention. Matches muse, musee, museee, museparker, parker, ai.
+WAKE_WORD_RE = re.compile(r"\b(?:muse+e*|museparker|parker|ai)\b", re.IGNORECASE)
 
 
 def _wake_word(text):
@@ -257,6 +257,18 @@ class UserbotDaemon:
                     is_reply_to_me = False
             wake = _wake_word(getattr(message, "message", ""))
             if not mentioned and not is_reply_to_me and not wake:
+                # Record silently so a later trigger has real context of
+                # what the group was talking about; no job, no reply.
+                try:
+                    self.store.observe_message(
+                        peer_id=int(chat_id), peer_type="group",
+                        telegram_message_id=int(message.id),
+                        sender_id=int(sender_id),
+                        text=getattr(message, "message", "") or "",
+                        reply_to_message_id=getattr(message, "reply_to_msg_id", None),
+                    )
+                except Exception:
+                    pass
                 return {"ok": True, "ignored": "group_not_mentioned"}
             peer_id = int(chat_id)
             peer_type = "group"

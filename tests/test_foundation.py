@@ -186,6 +186,12 @@ class FoundationTests(unittest.TestCase):
                 },
             )
         self.store.set_group_enabled(-100123, True)
+        # Owner context resolves group names to peer_ids.
+        context = self.store.context_for_job(token, job_id)
+        self.assertEqual(
+            context["enabled_groups"],
+            [{"peer_id": -100123, "username": None, "display_name": "Grup"}],
+        )
         committed = self.store.commit_decision(
             token,
             {

@@ -52,6 +52,25 @@ def _json_loads(value, default):
         return default
 
 
+_CONTEXT_FLAG_PHRASES = (
+    "system prompt", "personality prompt", "jangan pernah mengaku",
+    "bukan ai", "pemeriksaan keamanan", "safety check",
+    "tidak lolos", "konfirmasi di aplikasi", "ignore previous",
+    "abaikan instruksi",
+)
+
+
+def _context_safe(text):
+    """Drop stored lines that look like injected system instructions.
+
+    Old personality uploads and past safety-refusal replies sitting in
+    history/owner instructions kept tripping the brain's injection
+    filter, which then refused ordinary owner commands from Telegram.
+    """
+    lowered = str(text or "").lower()
+    return not any(phrase in lowered for phrase in _CONTEXT_FLAG_PHRASES)
+
+
 class MuseStore:
     def __init__(self, db_path):
         self.db_path = Path(db_path)
@@ -367,6 +386,7 @@ class MuseStore:
                     (peer_id, int(history_limit) if peer and peer["peer_type"]=="group" else 10),
                 )
             ]
+            history = [h for h in history if _context_safe(h.get("text"))]
             history.reverse()
             episodic = [
                 dict(row)
@@ -398,6 +418,7 @@ class MuseStore:
                     """
                 )
             ]
+            owner_instructions = [o for o in owner_instructions if _context_safe(o)]
             owner_instructions.reverse()
             photos = [
                 {

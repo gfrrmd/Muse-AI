@@ -81,6 +81,7 @@ class UserbotDaemon:
             await self.client.catch_up()
         except Exception:
             pass
+        await self._set_offline()
         return self.me
 
     async def connect_with_retry(self):
@@ -125,6 +126,19 @@ class UserbotDaemon:
                     self.client = None
                 await asyncio.sleep(delay)
                 delay = min(delay * 2, self.connect_retry_max_seconds)
+
+    async def _set_offline(self):
+        """Tell Telegram we are offline.
+
+        A connected MTProto client otherwise shows the account as
+        online continuously, even with no messages. Presence should
+        only flicker during real activity (typing/sending).
+        """
+        try:
+            from telethon.tl.functions.account import UpdateStatusRequest
+            await self.client(UpdateStatusRequest(offline=True))
+        except Exception:
+            pass
 
     async def _heartbeat_loop(self):
         """Heartbeat on its own task.
@@ -840,6 +854,7 @@ class UserbotDaemon:
             self._heartbeat_loop()
         )
         last_reconcile = 0
+        last_offline = 0
         last_stuck_recovery = 0
         try:
             while not self._stopping:
@@ -875,6 +890,9 @@ class UserbotDaemon:
                             if not connected:
                                 raise ConnectionError("telegram_disconnected")
                         now = time.time()
+                        if now - last_offline >= 60:
+                            await self._set_offline()
+                            last_offline = now
                         if now - last_stuck_recovery >= 60:
                             # Rescue replies stuck in sending/uncertain
                             # so nobody is silently skipped.

@@ -244,7 +244,8 @@ DEFAULT_CONFIG = {
     "language": "id informal",
     "personality_prompt": (
         "Natural, santai, kontekstual, tidak robotik, tidak terlalu formal, "
-        "tidak narsistik/manipulatif/clingy, emoji seperlunya."
+        "tidak narsistik/manipulatif/clingy, emoji seperlunya. "
+        "Gaya kata kerja informal Jakarta: akhiran -kan diganti -in, mis. sesuaikan->sesuain, menyesuaikan->nyesuain, belikan->beliin, menakutkan->nakutin, kirimkan->kirimin, buatkan->buatin. "
     ),
     "boundaries": {
         "cold_dm": False,
@@ -319,6 +320,18 @@ def initialize(path):
                 cfg["identity_disclosure"] = (
                     "Jelaskan soal AI hanya bila ditanya langsung; "
                     "jangan oversharing identitas di sapaan atau obrolan biasa."
+                )
+                con.execute(
+                    "UPDATE config_versions SET config_json=? WHERE id=?",
+                    (json.dumps(cfg, ensure_ascii=False), row[0]),
+                )
+            if "akhiran -kan diganti -in" not in str(cfg.get("personality_prompt", "")):
+                cfg["personality_prompt"] = (
+                    str(cfg.get("personality_prompt", "")).rstrip() + " " +
+                    "Gaya kata kerja informal Jakarta: akhiran -kan diganti -in, "
+                    "mis. sesuaikan->sesuain, menyesuaikan->nyesuain, "
+                    "belikan->beliin, menakutkan->nakutin, kirimkan->kirimin, "
+                    "buatkan->buatin."
                 )
                 con.execute(
                     "UPDATE config_versions SET config_json=? WHERE id=?",

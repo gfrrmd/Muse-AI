@@ -582,6 +582,14 @@ class MuseStore:
             ):
                 raise ValidationError("action_peer_mismatch")
             owner_directed_group = peer["peer_type"] == "group"
+        cfg_all = self.active_config(con)
+        if (
+            cfg_all.get("spam_limit_mode")
+            and peer["peer_type"] == "group"
+            and action_type in OUTBOX_ACTIONS
+            and int(peer_id) != int((cfg_all.get("journal") or {}).get("discussion_group_id") or 0)
+        ):
+            raise ValidationError("spam_limit_group_blocked")
         if peer["opt_out"] and action_type != "no_action":
             raise ValidationError("peer_opt_out")
         if peer["peer_type"] == "group" and action_type in OUTBOX_ACTIONS:

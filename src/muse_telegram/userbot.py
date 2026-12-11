@@ -298,6 +298,22 @@ class UserbotDaemon:
             is_discussion = int(chat_id) == int(journal_cfg.get("discussion_group_id") or 0)
             # Discussion group: every human comment wakes the brain with
             # full thread context; it may still choose no_action.
+            spam_limited = bool(self.store.active_config().get("spam_limit_mode"))
+            if spam_limited and not is_discussion:
+                # Spam-limited account can only post where it is admin
+                # (journal channel + its discussion group). Observe
+                # other groups silently, never reply there.
+                try:
+                    self.store.observe_message(
+                        peer_id=int(chat_id), peer_type="group",
+                        telegram_message_id=int(message.id),
+                        sender_id=int(sender_id),
+                        text=getattr(message, "message", "") or "",
+                        reply_to_message_id=getattr(message, "reply_to_msg_id", None),
+                    )
+                except Exception:
+                    pass
+                return {"ok": True, "ignored": "spam_limit_group"}
             if not mentioned and not is_reply_to_me and not wake and not is_discussion:
                 # Record silently so a later trigger has real context of
                 # what the group was talking about; no job, no reply.

@@ -1333,6 +1333,26 @@ class MuseStore:
         finally:
             con.close()
 
+    def recent_journal(self, limit=30):
+        cfg = self.active_config().get("journal") or {}
+        channel_id = int(cfg.get("channel_id") or 0)
+        con = self._connect()
+        try:
+            rows = con.execute(
+                "SELECT payload_json,created_at FROM outbox_actions "
+                "WHERE peer_id=? AND action_type='send_message' "
+                "ORDER BY id DESC LIMIT ?",
+                (channel_id, max(1, min(int(limit), 100))),
+            ).fetchall()
+            posts = []
+            for row in reversed(rows):
+                payload = _json_loads(row["payload_json"], {})
+                if payload.get("text"):
+                    posts.append({"text": payload["text"], "created_at": row["created_at"]})
+            return {"ok": True, "posts": posts}
+        finally:
+            con.close()
+
     def post_journal(self, texts):
         """Queue 1-6 short posts to the configured journal channel."""
         if isinstance(texts, str):
@@ -1344,6 +1364,12 @@ class MuseStore:
         if not cfg.get("enabled") or not cfg.get("channel_id"):
             raise ValidationError("journal_not_enabled")
         channel_id = int(cfg["channel_id"])
+        recent = [p["text"].strip().lower() for p in self.recent_journal(30)["posts"]]
+        recent_openings = {" ".join(t.split()[:4]) for t in recent}
+        for text in texts:
+            lowered = text.strip().lower()
+            if lowered in recent or " ".join(lowered.split()[:4]) in recent_openings:
+                raise ValidationError("journal_duplicate_opening")
         con = self._connect()
         try:
             ids = []

@@ -193,6 +193,8 @@ def make_handler(bridge):
                                             "data_ready": bridge.data_ready()})
                 if not self._authorized():
                     return self._send(401, {"ok": False, "error": "unauthorized"})
+                if parsed.path == "/admin/journal/recent":
+                    return self._send(200, bridge.store.recent_journal())
                 if parsed.path == "/admin/state":
                     return self._send(200, bridge.store.admin_state())
                 if parsed.path == "/queue":

@@ -258,6 +258,10 @@ def make_handler(bridge):
                     return self._send(200, bridge.store.set_group_enabled(
                         int(payload["peer_id"]), bool(payload.get("enabled", True)),
                         str(payload.get("mode", "mention_only"))))
+                if parsed.path == "/admin/journal":
+                    payload = self._json_body()
+                    return self._send(200, bridge.store.post_journal(
+                        payload.get("texts", payload.get("text", ""))))
                 if parsed.path == "/notify-owner":
                     payload = self._json_body()
                     return self._send(200, bridge.store.notify_owner(payload.get("text", "")))

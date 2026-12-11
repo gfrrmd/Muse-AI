@@ -1325,6 +1325,37 @@ class MuseStore:
         finally:
             con.close()
 
+    def post_journal(self, texts):
+        """Queue 1-6 short posts to the configured journal channel."""
+        if isinstance(texts, str):
+            texts = [texts]
+        texts = [str(t).strip()[:1000] for t in (texts or []) if str(t).strip()]
+        if not texts or len(texts) > 6:
+            raise ValidationError("journal_texts_1_to_6")
+        cfg = self.active_config().get("journal") or {}
+        if not cfg.get("enabled") or not cfg.get("channel_id"):
+            raise ValidationError("journal_not_enabled")
+        channel_id = int(cfg["channel_id"])
+        con = self._connect()
+        try:
+            ids = []
+            now = time.time()
+            for i, text in enumerate(texts):
+                cur = con.execute(
+                    "INSERT INTO outbox_actions(job_id,action_index,peer_id,action_type,"
+                    "payload_json,idempotency_key,created_at) "
+                    "VALUES(NULL,?,?,'send_message',?,?,?)",
+                    (i, channel_id, json.dumps({"text": text}, ensure_ascii=False),
+                     f"journal:{int(now*1000)}:{i}:"
+                     f"{hashlib.sha256(text.encode()).hexdigest()[:12]}", now + i),
+                )
+                ids.append(cur.lastrowid)
+            self._audit(con, "brain", "journal_post", f"count={len(texts)}")
+            con.commit()
+            return {"ok": True, "outbox_ids": ids, "channel_id": channel_id}
+        finally:
+            con.close()
+
     def claim_outbox(self, limit=5, allowed_actions=("send_message",)):
         """Atomically claim pending outbox rows for the real daemon."""
         con = self._connect()

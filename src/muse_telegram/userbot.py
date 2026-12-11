@@ -82,7 +82,29 @@ class UserbotDaemon:
         except Exception:
             pass
         await self._set_offline()
+        await self._detect_discussion_group()
         return self.me
+
+    async def _detect_discussion_group(self):
+        """Find the journal channel's linked discussion group, if any."""
+        try:
+            cfg = self.store.active_config().get("journal") or {}
+            if not cfg.get("enabled") or not cfg.get("channel_id"):
+                return
+            from telethon.tl.functions.channels import GetFullChannelRequest
+            entity = await self.client.get_entity(int(cfg["channel_id"]))
+            full = await self.client(GetFullChannelRequest(entity))
+            linked = getattr(full.full_chat, "linked_chat_id", None)
+            if linked:
+                group_id = int(f"-100{linked}")
+                self.store.upsert_peer(group_id, "group", display_name="Diskusi Jurnal Muse")
+                self.store.set_group_enabled(group_id, True)
+                if cfg.get("discussion_group_id") != group_id:
+                    cfg = dict(cfg); cfg["discussion_group_id"] = group_id
+                    self.store.update_config({"journal": cfg}, actor="daemon",
+                                             reason="linked discussion group")
+        except Exception:
+            pass
 
     async def connect_with_retry(self):
         """Connect, retrying transient failures instead of dying.
@@ -272,7 +294,11 @@ class UserbotDaemon:
                 except Exception:
                     is_reply_to_me = False
             wake = _wake_word(getattr(message, "message", ""), self.store.group_wake_words())
-            if not mentioned and not is_reply_to_me and not wake:
+            journal_cfg = self.store.active_config().get("journal") or {}
+            is_discussion = int(chat_id) == int(journal_cfg.get("discussion_group_id") or 0)
+            # Discussion group: every human comment wakes the brain with
+            # full thread context; it may still choose no_action.
+            if not mentioned and not is_reply_to_me and not wake and not is_discussion:
                 # Record silently so a later trigger has real context of
                 # what the group was talking about; no job, no reply.
                 try:
